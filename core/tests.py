@@ -310,6 +310,31 @@ class RagTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertIn("API key was rejected", response.data["detail"])
 
+    def test_status_code_401_says_key_rejected_even_when_wrapped(self):
+        # The Groq SDK sometimes surfaces a 401 as a generic APIStatusError
+        # carrying status_code, not as AuthenticationError.
+        class APIStatusError(Exception):
+            def __init__(self, message, status_code):
+                super().__init__(message)
+                self.status_code = status_code
+
+        with mock.patch(
+            "core.views.answer_question",
+            side_effect=APIStatusError("Error code: 401", 401),
+        ):
+            response = self._ask(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn("API key was rejected", response.data["detail"])
+
+    def test_rate_limit_in_message_text_says_busy(self):
+        with mock.patch(
+            "core.views.answer_question",
+            side_effect=RuntimeError("Rate limit reached for model"),
+        ):
+            response = self._ask(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn("busy right now", response.data["detail"])
+
     def test_unknown_groq_failure_stays_generic(self):
         with mock.patch(
             "core.views.answer_question",

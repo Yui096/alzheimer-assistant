@@ -16,24 +16,59 @@ logger = logging.getLogger(__name__)
 def _groq_error_message(exc):
     """Turn a Groq client failure into a plain-language message.
 
-    Matched by exception class name so this works without importing the
-    groq package here (and with mocked clients in tests).
+    Matched three ways, most specific first, so the cause survives even
+    when the SDK wraps the failure in a different exception class:
+    class name, HTTP status code on the exception, then keywords in the
+    exception text. Works without importing the groq package here.
     """
+    key_rejected = (
+        "The memory assistant's API key was rejected. "
+        "Check GROQ_API_KEY in your .env file and restart the server."
+    )
+    rate_limited = (
+        "The memory assistant is busy right now (too many requests). "
+        "Please wait a minute and try again."
+    )
+    unreachable = (
+        "Could not reach the memory assistant service. "
+        "Check your internet connection and try again."
+    )
     name = type(exc).__name__
     if name == "AuthenticationError":
-        return (
-            "The memory assistant's API key was rejected. "
-            "Check GROQ_API_KEY in your .env file and restart the server."
-        )
+        return key_rejected
     if name == "RateLimitError":
-        return (
-            "The memory assistant is busy right now (too many requests). "
-            "Please wait a minute and try again."
-        )
+        return rate_limited
     if name in ("APIConnectionError", "APITimeoutError"):
+        return unreachable
+
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 401:
+        return key_rejected
+    if status_code == 429:
+        return rate_limited
+    if status_code in (400, 404):
         return (
-            "Could not reach the memory assistant service. "
-            "Check your internet connection and try again."
+            "The memory assistant got a bad request from the app "
+            "(often a wrong model name). Ask your caretaker to check the "
+            "Groq settings and restart the server."
+        )
+    if status_code in (500, 502, 503):
+        return (
+            "The memory assistant's service is having trouble right now. "
+            "Please try again in a few minutes."
+        )
+
+    text = str(exc).lower()
+    if "401" in text or "invalid api key" in text or "incorrect api key" in text:
+        return key_rejected
+    if "429" in text or "rate limit" in text or "quota" in text:
+        return rate_limited
+    if "timed out" in text or "timeout" in text or "connection" in text:
+        return unreachable
+    if "model" in text and ("not found" in text or "decommissioned" in text):
+        return (
+            "The memory assistant's AI model is no longer available. "
+            "Ask your caretaker to update the model name and restart the server."
         )
     return "The memory assistant is unavailable right now. Please try again."
 

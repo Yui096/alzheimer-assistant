@@ -76,21 +76,21 @@ p { margin: 0 0 1rem; }
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 1.1rem 1.2rem 1rem;
+  gap: 0.5rem;
+  padding: 1.1rem 0.9rem 1rem;
   color: var(--ink);
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 0.92rem;
-  letter-spacing: 0.05em;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   white-space: nowrap;
   border-bottom: 2px solid var(--border);
 }
 .sidebar-brand:hover { text-decoration: none; }
 .brand-mark {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   background: var(--ink);
   color: #fff;
