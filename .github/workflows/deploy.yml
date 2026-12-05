@@ -1,0 +1,72 @@
+# Test, build and deploy — runs on every push to main.
+#
+# test   -> backend tests (SQLite) on the GitHub runner.
+# build  -> Docker image built here (the dlib compile needs the runner's
+#           RAM; the t3.micro could not do it) and pushed to GHCR, free
+#           for this public repo. No ECR needed.
+# deploy -> SSH into the EC2 instance and roll the new image out.
+#
+# Required GitHub secrets (repo Settings -> Secrets and variables ->
+# Actions): EC2_HOST (public DNS), EC2_USER (ubuntu), EC2_SSH_KEY
+# (the .pem contents). See docs/DEPLOY_AWS_FREE_TIER.md.
+#
+# NOTE: GHCR image names must be lowercase, hence yui096 (not Yui096).
+
+name: Test, build and deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run backend tests
+        run: DATABASE_URL=sqlite:////tmp/test.sqlite3 python manage.py test core
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/yui096/alzheimer-assistant:latest
+            ghcr.io/yui096/alzheimer-assistant:${{ github.sha }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd ~/alzheimer-assistant
+            docker compose pull
+            docker compose up -d
+            docker image prune -f
