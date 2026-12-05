@@ -1,0 +1,145 @@
+:root {
+  --navy: #1e3a5f;
+  --navy-dark: #152a45;
+  --blue: #2563eb;
+  --blue-light: #dbeafe;
+  --green: #16a34a;
+  --green-light: #dcfce7;
+  --amber: #b45309;
+  --amber-light: #fef3c7;
+  --red: #dc2626;
+  --red-light: #fee2e2;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+a { color: var(--blue); }
+
+h1 { font-size: 1.75rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+p { margin: 0 0 1rem; }
+
+.header {
+  background: var(--navy);
+  color: #fff;
+  padding: 0.9rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.header a { color: #fff; text-decoration: none; font-weight: 700; font-size: 1.1rem; }
+.header .user { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
+.header button { background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.4); }
+
+.container { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+.container.narrow { max-width: 480px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+button, .btn {
+  display: inline-block;
+  background: var(--blue);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1.1rem;
+  font-size: 1rem;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+}
+button:hover, .btn:hover { background: #1d4ed8; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+button.secondary { background: #fff; color: var(--text); border: 1px solid var(--border); }
+button.secondary:hover { background: #f3f4f6; }
+button.danger { background: var(--red); }
+button.green { background: var(--green); }
+
+label { display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.95rem; }
+input, textarea, select {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 1rem;
+  margin-bottom: 0.9rem;
+  font-family: inherit;
+}
+input:focus, textarea:focus { outline: 2px solid var(--blue-light); border-color: var(--blue); }
+
+.error {
+  background: var(--red-light);
+  color: var(--red);
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+}
+.notice {
+  background: var(--amber-light);
+  color: var(--amber);
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+}
+.muted { color: var(--muted); font-size: 0.9rem; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+.person { display: flex; gap: 0.75rem; align-items: center; }
+.person img, .person .avatar {
+  width: 56px; height: 56px; border-radius: 50%;
+  object-fit: cover; background: var(--blue-light);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem; flex-shrink: 0;
+}
+.row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.list-item { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.list-item:last-child { border-bottom: none; }
+
+/* Patient home: deliberately huge, calm, unmistakable */
+.patient-home { text-align: center; padding-top: 2rem; }
+.patient-home h1 { font-size: 2.25rem; }
+.big-actions { display: grid; gap: 1.25rem; margin-top: 2rem; }
+.big-action {
+  display: block;
+  padding: 2.25rem 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  border-radius: 16px;
+  text-decoration: none;
+}
+.big-action.ask { background: var(--blue); color: #fff; }
+.big-action.who { background: var(--green); color: #fff; }
+.big-action small { display: block; font-size: 1rem; font-weight: 400; margin-top: 0.5rem; opacity: 0.9; }
+
+.ask-box textarea { font-size: 1.25rem; min-height: 120px; }
+.answer { background: var(--green-light); border-radius: var(--radius); padding: 1.25rem; font-size: 1.25rem; }
+
+.camera { width: 100%; max-width: 480px; border-radius: var(--radius); background: #000; }
+.preview { width: 100%; max-width: 480px; border-radius: var(--radius); }
+
+@media (max-width: 600px) {
+  .big-action { font-size: 1.4rem; padding: 1.75rem 1rem; }
+  .patient-home h1 { font-size: 1.75rem; }
+}

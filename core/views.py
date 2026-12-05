@@ -15,6 +15,30 @@ from .serializers import (
 )
 
 
+class ApiRootView(APIView):
+    """Landing page for the API root (/) — lists what this server offers."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({
+            "project": "Smart Alzheimer's Patient Care System",
+            "status": "running",
+            "admin": "/admin/",
+            "endpoints": {
+                "register_caretaker": "POST /api/auth/register/caretaker/",
+                "login": "POST /api/auth/login/",
+                "refresh_token": "POST /api/auth/token/refresh/",
+                "current_user": "GET /api/auth/me/",
+                "patients": "GET/POST /api/patients/",
+                "patient_detail": "GET /api/patients/<id>/",
+                "link_patient": "POST /api/patients/link/",
+                "known_people": "GET/POST /api/known-people/",
+                "memories": "GET/POST /api/memories/",
+            },
+        })
+
+
 class CaretakerRegistrationView(generics.CreateAPIView):
 
     serializer_class = CaretakerRegistrationSerializer
@@ -28,12 +52,20 @@ class CurrentUserView(APIView):
     def get(self, request):
         user = request.user
 
-        return Response({
+        data = {
             "username": user.username,
             "email": user.email,
             "role": user.role,
             "message": "Authentication successful!"
-        })
+        }
+
+        # Patients need their profile id so the frontend can open their
+        # home screen (Ask a Question / Who Is This?).
+        profile = getattr(user, "patient_profile", None)
+        if profile is not None:
+            data["patient_profile_id"] = profile.pk
+
+        return Response(data)
 
 
 def _my_patients_queryset(user):

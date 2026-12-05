@@ -129,6 +129,18 @@ class Stage3FlowTests(APITestCase):
         self.assertEqual(len(self.client.get("/api/known-people/").data), 1)
         self.assertEqual(len(self.client.get("/api/memories/").data), 1)
 
+    def test_me_returns_patient_profile_id_for_patients(self):
+        self._create_patient()
+        patient_user = User.objects.get(username="patient1")
+        self.client.force_authenticate(user=patient_user)
+        response = self.client.get("/api/auth/me/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["role"], "PATIENT")
+        self.assertEqual(
+            response.data["patient_profile_id"],
+            PatientProfile.objects.get(user=patient_user).pk,
+        )
+
     def test_cannot_add_known_person_for_unlinked_patient(self):
         patient_user = User.objects.create_user(
             username="stranger", email="st@example.com",

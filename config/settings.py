@@ -47,12 +47,21 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     #Our application
+    'corsheaders',
     'rest_framework',
     'core.apps.CoreConfig',
 
 ]
 
+# The React dev server (Vite, port 5173) calls this API from another
+# origin; django-cors-headers allows it. Keep the list tight.
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
