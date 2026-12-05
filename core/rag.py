@@ -5,9 +5,12 @@ overlap with the question (simple, explainable lexical retrieval — no
 embeddings service needed). The top matches, plus the patient's known
 people, become the context for a Groq LLM call.
 
-Generation: Groq's llama-3.3-70b-versatile, instructed to answer ONLY from
-that context, in short simple sentences, and to say it does not know when
-the memories do not contain the answer. Nothing is invented.
+Generation: Groq's openai/gpt-oss-120b (Groq's own recommended replacement
+for the retired llama-3.3-70b-versatile, shut down 16 Aug 2026), instructed
+to answer ONLY from that context, in short simple sentences, and to say it
+does not know when the memories do not contain the answer. Nothing is
+invented. The model id is overridable via the GROQ_MODEL env var so a
+future Groq retirement is a one-line .env change, not a code change.
 
 The Groq key is read from the GROQ_API_KEY environment variable at call
 time — never hard-code it, and never commit it.
@@ -18,7 +21,9 @@ import re
 
 from .models import MemoryDocument
 
-MODEL = "llama-3.3-70b-versatile"
+# Groq retired llama-3.3-70b-versatile on 16 Aug 2026 (free/dev keys get
+# a 404 for it now). openai/gpt-oss-120b is Groq's recommended replacement.
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 TOP_N = 5
 
 # Small words that carry no meaning for matching.
@@ -125,7 +130,7 @@ def answer_question(profile, question, client=None):
             {"role": "user", "content": user_message},
         ],
         temperature=0.2,
-        max_tokens=300,
+        max_tokens=500,
     )
     answer = completion.choices[0].message.content.strip()
 

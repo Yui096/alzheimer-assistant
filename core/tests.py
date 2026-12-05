@@ -239,7 +239,7 @@ class RagTests(APITestCase):
         user_text = self.captured_messages[1]["content"]
         self.assertIn("Rohan is my son", user_text)
         self.assertIn("Rohan Sharma (Son)", user_text)
-        self.assertEqual(self.captured_model, "llama-3.3-70b-versatile")
+        self.assertEqual(self.captured_model, "openai/gpt-oss-120b")
 
     def test_no_memories_returns_i_dont_know_without_calling_groq(self):
         MemoryDocument.objects.all().delete()
