@@ -95,30 +95,41 @@ export default function PatientDetail() {
   return (
     <div className="container">
       <p>
-        <Link to="/dashboard">← Back to dashboard</Link>
+        <Link to="/dashboard" className="back-link">← Back to dashboard</Link>
       </p>
-      <h1>{name}</h1>
-      <p className="muted">
-        @{patient.user.username} · {patient.user.email}
-        {patient.date_of_birth ? ` · Born ${patient.date_of_birth}` : ''}
-      </p>
-      {patient.notes && <p>{patient.notes}</p>}
-      <p>
-        <Link className="btn secondary" to={`/patient/${id}/home`}>
-          Open patient view
-        </Link>
-      </p>
+      <div className="page-head">
+        <div className="person" style={{ alignItems: 'center' }}>
+          <span className="avatar" style={{ width: 72, height: 72, fontSize: '1.9rem' }}>
+            {name.charAt(0)}
+          </span>
+          <div>
+            <h1 style={{ marginBottom: '0.15rem' }}>{name}</h1>
+            <p className="muted" style={{ marginBottom: 0 }}>
+              @{patient.user.username} · {patient.user.email}
+              {patient.date_of_birth ? ` · Born ${patient.date_of_birth}` : ''}
+            </p>
+          </div>
+        </div>
+        {patient.notes && <p style={{ marginTop: '0.75rem' }}>{patient.notes}</p>}
+        <p>
+          <Link className="btn secondary" to={`/patient/${id}/home`}>
+            Open patient view
+          </Link>
+        </p>
+      </div>
 
       <div className="card">
-        <h2>Known people</h2>
+        <h2>Known people {people.length > 0 && `(${people.length})`}</h2>
         <p className="muted">
           Family and friends the patient should recognise. Photos are used by
           face recognition ("Who Is This?").
         </p>
-        {people.length === 0 && <p className="muted">No known people added yet.</p>}
+        {people.length === 0 && (
+          <div className="empty">No known people added yet.</div>
+        )}
         <div className="grid">
           {people.map((p) => (
-            <div key={p.id} className="card person" style={{ marginBottom: 0 }}>
+            <div key={p.id} className="card person person-card" style={{ marginBottom: 0 }}>
               {p.photo ? (
                 <img src={p.photo.startsWith('http') ? p.photo : API_URL + p.photo} alt={p.name} />
               ) : (
@@ -172,13 +183,15 @@ export default function PatientDetail() {
       </div>
 
       <div className="card">
-        <h2>Memories</h2>
+        <h2>Memories {mems.length > 0 && `(${mems.length})`}</h2>
         <p className="muted">
           Stories, facts and routines the memory assistant will answer from.
         </p>
-        {mems.length === 0 && <p className="muted">No memories added yet.</p>}
+        {mems.length === 0 && (
+          <div className="empty">No memories added yet.</div>
+        )}
         {mems.map((m) => (
-          <div key={m.id} className="list-item row">
+          <div key={m.id} className="memory-item row">
             <div>
               <strong>{m.title}</strong>
               <div className="muted">{m.content}</div>

@@ -64,8 +64,13 @@ export default function Dashboard() {
 
   return (
     <div className="container">
-      <h1>Caretaker dashboard</h1>
-      <p className="muted">Welcome, {user?.username}. Manage your patients here.</p>
+      <div className="page-head">
+        <h1>Caretaker dashboard</h1>
+        <p className="muted">
+          Welcome, {user?.username}. Manage your patients here
+          {list.length > 0 && ` · ${list.length} patient${list.length === 1 ? '' : 's'}`}.
+        </p>
+      </div>
       {error && <div className="error">{error}</div>}
 
       <div className="card">
@@ -114,33 +119,35 @@ export default function Dashboard() {
         {loading ? (
           <p>Loading patients…</p>
         ) : list.length === 0 ? (
-          <p className="muted" style={{ marginTop: '1rem' }}>
-            No patients yet. Add your first patient above.
-          </p>
+          <div className="empty">
+            No patients yet. Add your first patient above to get started.
+          </div>
         ) : (
-          <div style={{ marginTop: '1rem' }}>
-            {list.map((p) => (
-              <div key={p.id} className="list-item row">
-                <div>
-                  <strong>
-                    {p.user.first_name || p.user.username} {p.user.last_name || ''}
-                  </strong>
-                  <div className="muted">
-                    @{p.user.username}
-                    {p.date_of_birth ? ` · Born ${p.date_of_birth}` : ''}
+          <div className="grid" style={{ marginTop: '1rem' }}>
+            {list.map((p) => {
+              const name = `${p.user.first_name || p.user.username} ${p.user.last_name || ''}`.trim();
+              return (
+                <div key={p.id} className="card person person-card" style={{ marginBottom: 0 }}>
+                  <span className="avatar">{name.charAt(0)}</span>
+                  <div style={{ flex: 1 }}>
+                    <strong>{name}</strong>
+                    <div className="muted">
+                      @{p.user.username}
+                      {p.date_of_birth ? ` · Born ${p.date_of_birth}` : ''}
+                    </div>
+                    {p.notes && <div className="muted">{p.notes}</div>}
+                    <div className="action-row" style={{ justifyContent: 'flex-start' }}>
+                      <Link className="btn" to={`/patients/${p.id}`}>
+                        Manage
+                      </Link>
+                      <Link className="btn secondary" to={`/patient/${p.id}/home`}>
+                        Patient view
+                      </Link>
+                    </div>
                   </div>
-                  {p.notes && <div className="muted">{p.notes}</div>}
                 </div>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <Link className="btn" to={`/patients/${p.id}`}>
-                    Manage
-                  </Link>
-                  <Link className="btn secondary" to={`/patient/${p.id}/home`}>
-                    Patient view
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

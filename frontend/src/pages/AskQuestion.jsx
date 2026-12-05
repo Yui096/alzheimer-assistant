@@ -56,11 +56,12 @@ export default function AskQuestion() {
       </form>
       {answer && (
         <div style={{ marginTop: '1.25rem' }}>
-          <div className="answer">{answer}</div>
+          <div className="answer">
+            <div className="answer-label">From your memories</div>
+            {answer}
+          </div>
           {sources.length > 0 && (
-            <p className="muted" style={{ marginTop: '0.75rem' }}>
-              Answered from: {sources.join(', ')}
-            </p>
+            <p className="sources">Answered from: {sources.join(', ')}</p>
           )}
         </div>
       )}

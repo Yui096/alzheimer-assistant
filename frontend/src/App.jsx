@@ -13,13 +13,15 @@ function Header() {
   const navigate = useNavigate();
   return (
     <header className="header">
-      <Link to="/">Smart Alzheimer's Care</Link>
+      <Link to="/" className="brand">
+        <span className="brand-mark">🧠</span>
+        <span>Smart Alzheimer's Care</span>
+      </Link>
       <span className="user">
         {user && (
           <>
-            <span>
-              {user.username} ({user.role})
-            </span>
+            <span>{user.username}</span>
+            <span className="role-badge">{user.role}</span>
             <button
               type="button"
               onClick={() => {
@@ -104,6 +106,9 @@ export default function App() {
           />
           <Route path="*" element={<div className="container">Page not found.</div>} />
         </Routes>
+        <footer className="footer">
+          Smart Alzheimer's Patient Care System · Built for families
+        </footer>
       </BrowserRouter>
     </AuthProvider>
   );

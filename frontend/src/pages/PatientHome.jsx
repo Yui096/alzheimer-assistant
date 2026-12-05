@@ -18,15 +18,21 @@ export default function PatientHome() {
   return (
     <div className="container narrow patient-home">
       <h1>Hello, {firstName} 👋</h1>
-      <p style={{ fontSize: '1.2rem' }}>What would you like to do?</p>
+      <p className="greeting-sub">What would you like to do?</p>
       <div className="big-actions">
         <Link className="big-action ask" to={`/patient/${id}/ask`}>
-          💬 Ask a Question
-          <small>Ask about your family, memories and daily routine</small>
+          <span className="icon">💬</span>
+          <span>
+            <span className="title">Ask a Question</span>
+            <small>Ask about your family, memories and daily routine</small>
+          </span>
         </Link>
         <Link className="big-action who" to={`/patient/${id}/who-is-this`}>
-          📷 Who Is This?
-          <small>Take a photo to recognise a familiar person</small>
+          <span className="icon">📷</span>
+          <span>
+            <span className="title">Who Is This?</span>
+            <small>Take a photo to recognise a familiar person</small>
+          </span>
         </Link>
       </div>
     </div>

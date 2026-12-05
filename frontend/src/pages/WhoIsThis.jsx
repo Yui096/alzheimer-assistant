@@ -86,7 +86,7 @@ export default function WhoIsThis() {
       {!photo && (
         <>
           <video ref={videoRef} className="camera" playsInline muted />
-          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="action-row">
             {!cameraOn ? (
               <button type="button" onClick={startCamera}>
                 📷 Open camera
@@ -112,7 +112,7 @@ export default function WhoIsThis() {
       {photo && (
         <>
           <img src={photo.url} alt="Captured" className="preview" />
-          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="action-row">
             <button type="button" className="green" onClick={identify} disabled={busy}>
               {busy ? 'Checking…' : 'Who is this?'}
             </button>
@@ -134,14 +134,16 @@ export default function WhoIsThis() {
 
       <canvas ref={canvasRef} style={{ display: 'none' }} />
       {message && (
-        <div className="answer" style={{ marginTop: '1.25rem' }}>
+        <div
+          className={match ? 'answer match-card' : 'answer'}
+          style={{ marginTop: '1.25rem' }}
+        >
           {match ? (
             <>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>
-                {match.name}
-              </div>
-              <div>{match.relationship}</div>
-              {match.notes && <div className="muted">{match.notes}</div>}
+              <div className="answer-label">This person is</div>
+              <div className="match-name">{match.name}</div>
+              <div className="match-rel">{match.relationship}</div>
+              {match.notes && <div className="match-notes">{match.notes}</div>}
             </>
           ) : (
             message

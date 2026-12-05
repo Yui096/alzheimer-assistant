@@ -30,6 +30,11 @@ export default function Login() {
 
   return (
     <div className="container narrow">
+      <div className="auth-hero">
+        <div className="brand-mark">🧠</div>
+        <h1>Welcome back</h1>
+        <p>A gentle memory companion for the people you love.</p>
+      </div>
       <div className="card">
         <h1>Log in</h1>
         <p className="muted">Caretakers and patients use the same login.</p>
@@ -52,7 +57,7 @@ export default function Login() {
             autoComplete="current-password"
             required
           />
-          <button type="submit" disabled={busy}>
+          <button type="submit" className="full" disabled={busy}>
             {busy ? 'Logging in…' : 'Log in'}
           </button>
         </form>

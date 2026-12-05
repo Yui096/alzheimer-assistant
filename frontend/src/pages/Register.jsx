@@ -35,6 +35,11 @@ export default function Register() {
 
   return (
     <div className="container narrow">
+      <div className="auth-hero">
+        <div className="brand-mark">🧠</div>
+        <h1>Join as a caretaker</h1>
+        <p>Set up your account, then add the patients you care for.</p>
+      </div>
       <div className="card">
         <h1>Caretaker registration</h1>
         <p className="muted">
@@ -60,7 +65,7 @@ export default function Register() {
             minLength={8}
             required
           />
-          <button type="submit" disabled={busy}>
+          <button type="submit" className="full" disabled={busy}>
             {busy ? 'Creating account…' : 'Register'}
           </button>
         </form>
