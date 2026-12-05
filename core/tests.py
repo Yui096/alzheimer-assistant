@@ -297,3 +297,107 @@ class RagTests(APITestCase):
         ):
             response = self._ask(self.caretaker, self.profile.pk)
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class _FakeFaceLib:
+    """Stand-in for the `face_recognition` module."""
+
+    def __init__(self, distance=0.25, faces=1):
+        self.distance = distance
+        self.faces = faces
+
+    def load_image_file(self, file):
+        return f"image:{file}"
+
+    def face_encodings(self, image):
+        return [[0.1, 0.2, 0.3]] * self.faces
+
+    def face_distance(self, known_encodings, unknown_encoding):
+        return [self.distance]
+
+
+class FaceRecognitionTests(APITestCase):
+    """Who Is This?: matching logic and endpoint access rules."""
+
+    def setUp(self):
+        self.caretaker = User.objects.create_user(
+            username="caretaker1", email="c1@example.com",
+            password="password123", role=User.Role.CARETAKER,
+        )
+        self.patient_user = User.objects.create_user(
+            username="patient1", email="p1@example.com",
+            password="password123", role=User.Role.PATIENT,
+        )
+        self.profile = PatientProfile.objects.create(user=self.patient_user)
+        self.profile.caretakers.create(caretaker=self.caretaker)
+        self.person = KnownPerson.objects.create(
+            patient=self.profile, name="Rohan Sharma",
+            relationship="Son", photo=_tiny_gif(),
+        )
+        self.client.force_authenticate(user=self.caretaker)
+
+    def test_match_returns_person_when_close_enough(self):
+        from .face import recognize
+
+        with mock.patch("core.face._load_library", return_value=_FakeFaceLib(distance=0.25)):
+            result = recognize(self.profile, _tiny_gif())
+        self.assertEqual(result["match"]["name"], "Rohan Sharma")
+        self.assertEqual(result["match"]["relationship"], "Son")
+        self.assertIn("Rohan Sharma", result["message"])
+
+    def test_no_match_when_too_far(self):
+        from .face import recognize
+
+        with mock.patch("core.face._load_library", return_value=_FakeFaceLib(distance=0.9)):
+            result = recognize(self.profile, _tiny_gif())
+        self.assertIsNone(result["match"])
+        self.assertIn("don't recognise", result["message"])
+
+    def test_no_face_in_photo(self):
+        from .face import recognize
+
+        with mock.patch("core.face._load_library", return_value=_FakeFaceLib(faces=0)):
+            result = recognize(self.profile, _tiny_gif())
+        self.assertIsNone(result["match"])
+        self.assertIn("No face found", result["message"])
+
+    def _recognize(self, user, patient_id):
+        self.client.force_authenticate(user=user)
+        return self.client.post("/api/recognize/", {
+            "patient_id": patient_id,
+            "photo": _tiny_gif(),
+        }, format="multipart")
+
+    def test_linked_caretaker_can_recognize(self):
+        with mock.patch("core.views.recognize") as fake:
+            fake.return_value = {
+                "match": {"name": "Rohan Sharma", "relationship": "Son"},
+                "message": "This is Rohan Sharma, your Son.",
+            }
+            response = self._recognize(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["match"]["name"], "Rohan Sharma")
+
+    def test_patient_can_recognize_themself(self):
+        with mock.patch("core.views.recognize") as fake:
+            fake.return_value = {"match": None, "message": "I don't recognise this person yet."}
+            response = self._recognize(self.patient_user, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_unlinked_caretaker_is_forbidden(self):
+        other = User.objects.create_user(
+            username="caretaker2", email="c2@example.com",
+            password="password123", role=User.Role.CARETAKER,
+        )
+        response = self._recognize(other, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_missing_library_returns_503(self):
+        from .face import FaceRecognitionNotAvailable
+
+        with mock.patch(
+            "core.face._load_library",
+            side_effect=FaceRecognitionNotAvailable("not installed"),
+        ):
+            response = self._recognize(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)

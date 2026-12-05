@@ -5,7 +5,41 @@ from rest_framework.response import Response
 
 from .models import PatientProfile, CaretakerPatientLink, KnownPerson, MemoryDocument
 from .permissions import IsCaretaker
+from .face import FaceRecognitionNotAvailable, recognize
 from .rag import GroqNotConfigured, answer_question
+
+
+def get_accessible_profile(user, patient_id):
+    """
+    Return (profile, None) if the user may access this patient, else
+    (None, error Response). Allowed: the patient's linked caretaker, or
+    the patient themself.
+    """
+    try:
+        profile = PatientProfile.objects.get(pk=patient_id)
+    except (PatientProfile.DoesNotExist, ValueError, TypeError):
+        return None, Response(
+            {"detail": "Patient not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    is_own_profile = (
+        user.role == "PATIENT"
+        and getattr(user, "patient_profile", None) is not None
+        and user.patient_profile.pk == profile.pk
+    )
+    is_linked_caretaker = (
+        user.role == "CARETAKER"
+        and CaretakerPatientLink.objects.filter(
+            caretaker=user, patient=profile
+        ).exists()
+    )
+    if not (is_own_profile or is_linked_caretaker):
+        return None, Response(
+            {"detail": "You do not have access to this patient."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return profile, None
 from .serializers import (
     CaretakerRegistrationSerializer,
     PatientProfileSerializer,
@@ -166,31 +200,9 @@ class AskQuestionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
-            profile = PatientProfile.objects.get(pk=patient_id)
-        except PatientProfile.DoesNotExist:
-            return Response(
-                {"detail": "Patient not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        user = request.user
-        is_own_profile = (
-            user.role == "PATIENT"
-            and getattr(user, "patient_profile", None) is not None
-            and user.patient_profile.pk == profile.pk
-        )
-        is_linked_caretaker = (
-            user.role == "CARETAKER"
-            and CaretakerPatientLink.objects.filter(
-                caretaker=user, patient=profile
-            ).exists()
-        )
-        if not (is_own_profile or is_linked_caretaker):
-            return Response(
-                {"detail": "You do not have access to this patient."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        profile, error = get_accessible_profile(request.user, patient_id)
+        if error is not None:
+            return error
 
         try:
             result = answer_question(profile, question)
@@ -202,6 +214,46 @@ class AskQuestionView(APIView):
         except Exception:
             return Response(
                 {"detail": "The memory assistant is unavailable right now. Please try again."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(result)
+
+
+class RecognizeView(APIView):
+    """
+    POST /api/recognize/ (multipart: patient_id, photo)
+    Identifies the person in the photo among the patient's known people.
+
+    Allowed: the patient's linked caretaker, or the patient themself.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        patient_id = request.data.get("patient_id")
+        photo = request.FILES.get("photo")
+
+        if not patient_id or not photo:
+            return Response(
+                {"detail": "patient_id and photo are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        profile, error = get_accessible_profile(request.user, patient_id)
+        if error is not None:
+            return error
+
+        try:
+            result = recognize(profile, photo)
+        except FaceRecognitionNotAvailable as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception:
+            return Response(
+                {"detail": "Face recognition failed for this photo. Please try again."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { apiJson } from '../api';
 
-// The face-recognition endpoint (POST /api/recognize/) is built in the next
-// step. This page already handles camera capture and photo upload, so it
-// only needs the endpoint wired in.
 export default function WhoIsThis() {
   const { id } = useParams();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const [photo, setPhoto] = useState(null);
+  const [photo, setPhoto] = useState(null); // { url, blob }
   const [cameraOn, setCameraOn] = useState(false);
-  const [result, setResult] = useState('');
+  const [match, setMatch] = useState(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function startCamera() {
@@ -22,7 +22,7 @@ export default function WhoIsThis() {
         setCameraOn(true);
       }
     } catch {
-      setResult('Could not open the camera. You can upload a photo instead.');
+      setMessage('Could not open the camera. You can upload a photo instead.');
     }
   }
 
@@ -40,27 +40,38 @@ export default function WhoIsThis() {
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0);
     canvas.toBlob((blob) => {
-      if (blob) setPhoto(URL.createObjectURL(blob));
+      if (blob) setPhoto({ url: URL.createObjectURL(blob), blob });
     }, 'image/jpeg');
     stopCamera();
   }
 
   function uploadPhoto(e) {
     const file = e.target.files?.[0];
-    if (file) setPhoto(URL.createObjectURL(file));
+    if (file) setPhoto({ url: URL.createObjectURL(file), blob: file });
   }
 
-  function identify() {
+  async function identify() {
     if (!photo) return;
     setBusy(true);
-    setResult('');
-    // Placeholder until POST /api/recognize/ lands.
-    setTimeout(() => {
-      setResult(
-        'Face recognition is being connected — soon this photo will be matched against the people your caretaker added, and you will see their name and relationship here.',
-      );
+    setMatch(null);
+    setMessage('');
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('patient_id', id);
+      form.append('photo', photo.blob, 'photo.jpg');
+      const data = await apiJson('/api/recognize/', {
+        method: 'POST',
+        body: form,
+        isForm: true,
+      });
+      setMatch(data.match);
+      setMessage(data.message);
+    } catch (err) {
+      setError(err.message || 'Face recognition failed. Please try again.');
+    } finally {
       setBusy(false);
-    }, 600);
+    }
   }
 
   return (
@@ -70,10 +81,7 @@ export default function WhoIsThis() {
       </p>
       <h1>Who Is This?</h1>
       <p className="muted">Take a photo of the person in front of you.</p>
-      <div className="notice">
-        Face recognition is being connected — it will match against the known
-        people your caretaker added.
-      </div>
+      {error && <div className="error">{error}</div>}
 
       {!photo && (
         <>
@@ -103,7 +111,7 @@ export default function WhoIsThis() {
 
       {photo && (
         <>
-          <img src={photo} alt="Captured" className="preview" />
+          <img src={photo.url} alt="Captured" className="preview" />
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
             <button type="button" className="green" onClick={identify} disabled={busy}>
               {busy ? 'Checking…' : 'Who is this?'}
@@ -113,7 +121,9 @@ export default function WhoIsThis() {
               className="secondary"
               onClick={() => {
                 setPhoto(null);
-                setResult('');
+                setMatch(null);
+                setMessage('');
+                setError('');
               }}
             >
               Retake
@@ -123,9 +133,19 @@ export default function WhoIsThis() {
       )}
 
       <canvas ref={canvasRef} style={{ display: 'none' }} />
-      {result && (
+      {message && (
         <div className="answer" style={{ marginTop: '1.25rem' }}>
-          {result}
+          {match ? (
+            <>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>
+                {match.name}
+              </div>
+              <div>{match.relationship}</div>
+              {match.notes && <div className="muted">{match.notes}</div>}
+            </>
+          ) : (
+            message
+          )}
         </div>
       )}
     </div>

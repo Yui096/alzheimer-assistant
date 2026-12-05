@@ -15,6 +15,7 @@ from .views import (
     MemoryListCreateView,
     MemoryDetailView,
     AskQuestionView,
+    RecognizeView,
 )
 
 urlpatterns = [
@@ -53,4 +54,7 @@ urlpatterns = [
 
     # Memory assistant (RAG) — caretaker or the patient themself
     path('ask/', AskQuestionView.as_view()),
+
+    # Face recognition — caretaker or the patient themself
+    path('recognize/', RecognizeView.as_view()),
 ]
