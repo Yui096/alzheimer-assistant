@@ -85,11 +85,14 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# SSL is only valid for Postgres (Supabase); a local SQLite DATABASE_URL
+# would break if sslmode was forced onto it.
+_database_url = os.getenv("DATABASE_URL", "")
 DATABASES = {
     "default": dj_database_url.parse(
-        os.getenv("DATABASE_URL"),
+        _database_url,
         conn_max_age=600,
-        ssl_require=True,
+        ssl_require=_database_url.startswith("postgres"),
     )
 }
 
@@ -129,6 +132,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# Uploaded files (known-person photos, memory documents)
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 
 # Email

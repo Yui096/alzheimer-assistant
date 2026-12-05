@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Django
+media/
+*.sqlite3
+db.sqlite3
+
+# Secrets — never commit these
+.env
+.env.*
+!.env.example
