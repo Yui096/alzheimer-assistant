@@ -1,9 +1,18 @@
 import logging
 
+from django.db import transaction
 from rest_framework import generics, status
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
+
+# S3 (boto3) is only needed in production; import it lazily so the
+# backend still runs in environments without it installed.
+try:
+    from botocore.exceptions import BotoCoreError, ClientError
+except ImportError:  # pragma: no cover - boto3 not installed
+    BotoCoreError = ClientError = None
 
 from .models import PatientProfile, CaretakerPatientLink, KnownPerson, MemoryDocument
 from .permissions import IsCaretaker
@@ -11,6 +20,44 @@ from .face import FaceRecognitionNotAvailable, recognize
 from .rag import GroqNotConfigured, answer_question
 
 logger = logging.getLogger(__name__)
+
+# Shown when a known person is saved without their photo because the
+# photo storage (S3 in production) failed. The person is still added —
+# losing the whole record over a photo upload was the reported bug.
+PHOTO_WARNING = (
+    "Person added, but the photo could not be saved — photo storage "
+    "is unavailable right now. Remove and re-add them with a photo "
+    "once storage is back, or the face recognition won't know them."
+)
+
+_STORAGE_ERROR_NAMES = {
+    "ClientError",
+    "NoCredentialsError",
+    "PartialCredentialsError",
+    "EndpointConnectionError",
+    "ReadTimeoutError",
+    "ConnectTimeoutError",
+    "ProxyConnectionError",
+    "ConnectionClosedError",
+}
+
+
+def _is_storage_error(exc):
+    """True if `exc` came from saving an uploaded file (S3 / disk).
+
+    Matched by type and by module/name, because boto3/urllib3 wrap
+    storage failures in several different exception classes.
+    """
+    if isinstance(exc, OSError):
+        return True
+    if BotoCoreError is not None and isinstance(exc, BotoCoreError):
+        return True
+    if ClientError is not None and isinstance(exc, ClientError):
+        return True
+    module = type(exc).__module__ or ""
+    if module.startswith(("botocore", "boto3", "urllib3", "requests")):
+        return True
+    return type(exc).__name__ in _STORAGE_ERROR_NAMES
 
 
 def _groq_error_message(exc):
@@ -221,6 +268,47 @@ class KnownPersonListCreateView(_MyPatientsObjectMixin, generics.ListCreateAPIVi
     permission_classes = [IsCaretaker]
     serializer_class = KnownPersonSerializer
     queryset = KnownPerson.objects.all()
+
+    def create(self, request, *args, **kwargs):
+        try:
+            # Own atomic block (savepoint): if the photo save fails
+            # mid-insert, the rollback is contained here and the
+            # retry below can still run DB queries. Without it, a
+            # failed save leaves the surrounding transaction broken
+            # (seen in tests, where the whole test runs in one atomic
+            # block) and the retry dies with TransactionManagementError.
+            with transaction.atomic():
+                return super().create(request, *args, **kwargs)
+        except Exception as exc:
+            # Validation / permission errors already carry a proper
+            # status (400/403) — let DRF handle them, don't rescue them.
+            if isinstance(exc, APIException):
+                raise
+            # A photo was supplied but saving it failed (in production
+            # that is an S3/boto3 error, which used to surface as an
+            # unhandled 500 with no message). Don't lose the person
+            # over it: save them without the photo and say so plainly.
+            # The file save happens before the DB row is created, so
+            # the retry below cannot create a duplicate.
+            if not _is_storage_error(exc) or not request.FILES.get("photo"):
+                raise
+            logger.exception(
+                "Known-person photo upload failed for patient %s; "
+                "saving the person without a photo",
+                request.data.get("patient"),
+            )
+            data = {
+                key: value
+                for key, value in request.data.items()
+                if key != "photo"
+            }
+            serializer = self.get_serializer(data=data)
+            serializer.is_valid(raise_exception=True)
+            self.perform_create(serializer)
+            headers = self.get_success_headers(serializer.data)
+            body = dict(serializer.data)
+            body["photo_warning"] = PHOTO_WARNING
+            return Response(body, status=status.HTTP_201_CREATED, headers=headers)
 
 
 class KnownPersonDetailView(_MyPatientsObjectMixin, generics.RetrieveUpdateDestroyAPIView):

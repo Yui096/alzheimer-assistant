@@ -195,6 +195,68 @@ class Stage3FlowTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class KnownPersonPhotoFailureTests(APITestCase):
+    """Regression test for the live 500 on Add Person with a photo.
+
+    Reproduced 2026-12-05: a real JPEG uploads fine on local disk
+    (201), an invalid image is a 400, but a photo-storage failure
+    (S3/boto3 on the live server) raised unhandled and became a 500
+    with no message. The person must still be added, with a warning
+    that the photo did not save.
+    """
+
+    def setUp(self):
+        self.caretaker = User.objects.create_user(
+            username="caretaker1", email="c1@example.com",
+            password="password123", role=User.Role.CARETAKER,
+        )
+        self.client.force_authenticate(user=self.caretaker)
+        response = self.client.post("/api/patients/", {
+            "username": "patient1", "first_name": "Asha",
+            "email": "p1@example.com", "password": "password123",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.profile_id = response.data["id"]
+
+    def _real_jpeg(self):
+        import io
+        from PIL import Image
+
+        img = Image.new("RGB", (1200, 1600), color=(180, 40, 40))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+        return buf.getvalue()
+
+    def _post_person(self, photo_bytes, name="image.jpg"):
+        return self.client.post("/api/known-people/", {
+            "patient": self.profile_id,
+            "name": "Raghunath", "relationship": "Father", "notes": "",
+            "photo": SimpleUploadedFile(name, photo_bytes, content_type="image/jpeg"),
+        }, format="multipart")
+
+    def test_real_jpeg_photo_is_accepted(self):
+        response = self._post_person(self._real_jpeg())
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertTrue(response.data["photo"])
+
+    def test_invalid_image_is_400_not_500(self):
+        response = self._post_person(b"not an image at all, ftypheic....")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(KnownPerson.objects.count(), 0)
+
+    def test_storage_failure_still_adds_person_with_warning(self):
+        with mock.patch(
+            "django.core.files.storage.FileSystemStorage._save",
+            side_effect=OSError("simulated storage failure"),
+        ):
+            response = self._post_person(self._real_jpeg())
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertFalse(response.data["photo"])
+        self.assertIn("photo could not be saved", response.data["photo_warning"])
+        self.assertEqual(KnownPerson.objects.count(), 1)
+        self.assertEqual(KnownPerson.objects.get().name, "Raghunath")
+
+
 class RagTests(APITestCase):
     """Memory assistant: retrieval, grounding, and access rules."""
 

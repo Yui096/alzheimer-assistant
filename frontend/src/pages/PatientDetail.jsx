@@ -17,6 +17,7 @@ export default function PatientDetail() {
     photo: null,
   });
   const [personError, setPersonError] = useState('');
+  const [personWarning, setPersonWarning] = useState('');
   const [memoryForm, setMemoryForm] = useState({ title: '', content: '' });
   const [memoryError, setMemoryError] = useState('');
 
@@ -41,6 +42,7 @@ export default function PatientDetail() {
   async function addPerson(e) {
     e.preventDefault();
     setPersonError('');
+    setPersonWarning('');
     const data = new FormData();
     data.append('patient', id);
     data.append('name', personForm.name);
@@ -48,7 +50,10 @@ export default function PatientDetail() {
     data.append('notes', personForm.notes);
     if (personForm.photo) data.append('photo', personForm.photo);
     try {
-      await knownPeople.create(data);
+      const created = await knownPeople.create(data);
+      // The backend still adds the person if the photo storage (S3)
+      // is down, and says so in photo_warning — show it, don't hide it.
+      if (created?.photo_warning) setPersonWarning(created.photo_warning);
       setPersonForm({ name: '', relationship: '', notes: '', photo: null });
       e.target.reset();
       load();
@@ -148,6 +153,11 @@ export default function PatientDetail() {
         </div>
         <form onSubmit={addPerson} style={{ marginTop: '1rem' }}>
           {personError && <div className="error">{personError}</div>}
+          {personWarning && (
+            <div className="error" style={{ borderColor: '#b45309', color: '#92400e', background: '#fef3c7' }}>
+              {personWarning}
+            </div>
+          )}
           <label htmlFor="person-name">Name</label>
           <input
             id="person-name"
