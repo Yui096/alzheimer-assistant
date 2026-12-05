@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { patients as patientsApi } from '../api';
+import { knownPeople, memories, patients as patientsApi } from '../api';
 import { useAuth } from '../auth';
 
 export default function Dashboard() {
   const { user } = useAuth();
   const [list, setList] = useState([]);
+  const [stats, setStats] = useState({ people: 0, memories: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -23,9 +24,11 @@ export default function Dashboard() {
 
   function load() {
     setLoading(true);
-    patientsApi
-      .list()
-      .then(setList)
+    Promise.all([patientsApi.list(), knownPeople.list(), memories.list()])
+      .then(([patients, people, mems]) => {
+        setList(patients);
+        setStats({ people: people.length, memories: mems.length });
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }
@@ -72,6 +75,30 @@ export default function Dashboard() {
         </p>
       </div>
       {error && <div className="error">{error}</div>}
+
+      <div className="stats">
+        <div className="stat">
+          <span className="stat-icon indigo">👥</span>
+          <div>
+            <div className="stat-num">{list.length}</div>
+            <div className="stat-label">Patients</div>
+          </div>
+        </div>
+        <div className="stat">
+          <span className="stat-icon green">🖼️</span>
+          <div>
+            <div className="stat-num">{stats.people}</div>
+            <div className="stat-label">Known people</div>
+          </div>
+        </div>
+        <div className="stat">
+          <span className="stat-icon amber">💭</span>
+          <div>
+            <div className="stat-num">{stats.memories}</div>
+            <div className="stat-label">Memories saved</div>
+          </div>
+        </div>
+      </div>
 
       <div className="card">
         <div className="row">

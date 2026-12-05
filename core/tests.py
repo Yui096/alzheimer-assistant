@@ -298,6 +298,27 @@ class RagTests(APITestCase):
             response = self._ask(self.caretaker, self.profile.pk)
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
 
+    def test_rejected_groq_key_says_so_plainly(self):
+        class AuthenticationError(Exception):
+            pass
+
+        with mock.patch(
+            "core.views.answer_question",
+            side_effect=AuthenticationError("401"),
+        ):
+            response = self._ask(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn("API key was rejected", response.data["detail"])
+
+    def test_unknown_groq_failure_stays_generic(self):
+        with mock.patch(
+            "core.views.answer_question",
+            side_effect=RuntimeError("boom"),
+        ):
+            response = self._ask(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn("unavailable right now", response.data["detail"])
+
 
 class _FakeFaceLib:
     """Stand-in for the `face_recognition` module."""

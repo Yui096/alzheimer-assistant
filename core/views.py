@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
@@ -7,6 +9,33 @@ from .models import PatientProfile, CaretakerPatientLink, KnownPerson, MemoryDoc
 from .permissions import IsCaretaker
 from .face import FaceRecognitionNotAvailable, recognize
 from .rag import GroqNotConfigured, answer_question
+
+logger = logging.getLogger(__name__)
+
+
+def _groq_error_message(exc):
+    """Turn a Groq client failure into a plain-language message.
+
+    Matched by exception class name so this works without importing the
+    groq package here (and with mocked clients in tests).
+    """
+    name = type(exc).__name__
+    if name == "AuthenticationError":
+        return (
+            "The memory assistant's API key was rejected. "
+            "Check GROQ_API_KEY in your .env file and restart the server."
+        )
+    if name == "RateLimitError":
+        return (
+            "The memory assistant is busy right now (too many requests). "
+            "Please wait a minute and try again."
+        )
+    if name in ("APIConnectionError", "APITimeoutError"):
+        return (
+            "Could not reach the memory assistant service. "
+            "Check your internet connection and try again."
+        )
+    return "The memory assistant is unavailable right now. Please try again."
 
 
 def get_accessible_profile(user, patient_id):
@@ -211,9 +240,12 @@ class AskQuestionView(APIView):
                 {"detail": str(exc)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        except Exception:
+        except Exception as exc:
+            # Full traceback goes to the Django console so the real cause
+            # can be diagnosed; the user sees a plain-language reason.
+            logger.exception("Memory assistant failed for patient %s", profile.pk)
             return Response(
-                {"detail": "The memory assistant is unavailable right now. Please try again."},
+                {"detail": _groq_error_message(exc)},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
@@ -252,6 +284,7 @@ class RecognizeView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         except Exception:
+            logger.exception("Face recognition failed for patient %s", profile.pk)
             return Response(
                 {"detail": "Face recognition failed for this photo. Please try again."},
                 status=status.HTTP_502_BAD_GATEWAY,
