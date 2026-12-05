@@ -68,6 +68,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/ || exit 1
 
-# 2 workers fit a 1 GB t3.micro; 120s timeout covers the first slow
-# face-recognition call (dlib loads its models on first use).
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120"]
+# 1 worker: dlib's models take ~200-400 MB per worker once loaded, and
+# a 1 GB t3.micro OOM-killed a worker with 2 (seen live 2026-12-05).
+# 120s timeout covers the first slow face-recognition call
+# (dlib loads its models on first use).
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--timeout", "120"]

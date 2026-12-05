@@ -37,7 +37,12 @@ def _encodings_for_person(person, face_recognition):
     """Face encodings from a known person's stored photo (0 or 1)."""
     if not person.photo:
         return []
-    image = face_recognition.load_image_file(person.photo.path)
+    # Read through the storage API, not `.path`: on S3 (production)
+    # there is no local file path and `.path` raises NotImplementedError.
+    # `load_image_file` takes a file object (PIL opens it), so this
+    # works for both local disk and S3 storage.
+    with person.photo.open("rb") as f:
+        image = face_recognition.load_image_file(f)
     return face_recognition.face_encodings(image)
 
 
