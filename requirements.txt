@@ -12,6 +12,11 @@ face-recognition==1.3.0
 # removed in v82 — pin below that. (Do not let pip upgrade setuptools.)
 setuptools==80.9.0
 groq==1.7.0
+# Production server (EC2/Docker) + S3 media uploads.
+gunicorn==27.0.1
+django-storages[boto3]==1.14.6
+boto3==1.44.19
+whitenoise==6.11.0
 pillow==13.0.0
 psycopg==3.3.9
 psycopg-binary==3.3.9

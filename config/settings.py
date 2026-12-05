@@ -28,12 +28,22 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-**_a4#osk6q-fd58g2s%4h*a+9%8k@$81-)te9u5&d!g3kq3w='
+# Local dev falls back to the dev key; on the server set SECRET_KEY in .env.
+SECRET_KEY = os.getenv(
+    "SECRET_KEY",
+    "django-insecure-**_a4#osk6q-fd58g2s%4h*a+9%8k@$81-)te9u5&d!g3kq3w=",
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Local .env sets DEBUG=True; the server .env sets DEBUG=False.
+DEBUG = os.getenv("DEBUG", "True") == "True"
 
-ALLOWED_HOSTS = []
+# Comma-separated list, e.g. your EC2 public DNS. Local dev needs nothing.
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if h.strip()
+]
 
 
 # Application definition
@@ -54,15 +64,28 @@ INSTALLED_APPS = [
 ]
 
 # The React dev server (Vite, port 5173) calls this API from another
-# origin; django-cors-headers allows it. Keep the list tight.
+# origin; django-cors-headers allows it. In production add the Amplify
+# URL via CORS_ALLOWED_ORIGINS in the server .env (comma-separated).
 CORS_ALLOWED_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
+] + [
+    o.strip()
+    for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+]
+
+# Needed for Django admin logins when the API runs on another host.
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if o.strip()
 ]
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -141,10 +164,33 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-# Uploaded files (known-person photos, memory documents)
+# Uploaded files (known-person photos, memory documents).
+# Local dev: disk (MEDIA_ROOT). Production: S3, when
+# AWS_STORAGE_BUCKET_NAME is set in the server .env — disk storage on a
+# cloud server is wiped on every redeploy, S3 is not.
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+_s3_bucket = os.getenv("AWS_STORAGE_BUCKET_NAME", "")
+if _s3_bucket:
+    STORAGES = {
+        "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+    AWS_STORAGE_BUCKET_NAME = _s3_bucket
+    AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "ap-south-1")
+    AWS_S3_FILE_OVERWRITE = False
+    # Photos are served straight from S3 by URL; no signed URLs needed.
+    # The bucket itself must allow public reads of media/* (see
+    # docs/DEPLOY_AWS_FREE_TIER.md) — family photos in a public bucket is
+    # a demo trade-off; keep the bucket name unguessable.
+    AWS_DEFAULT_ACL = None
+    AWS_QUERYSTRING_AUTH = False
+    AWS_LOCATION = "media"
 
 
 # Email

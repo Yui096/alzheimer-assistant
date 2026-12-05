@@ -1,0 +1,27 @@
+# Smart Alzheimer's Patient Care System — runs on the EC2 t3.micro.
+#
+# First time on the server: git clone the repo, copy .env.example to .env
+# and fill in the real values, then `docker compose up -d`.
+# Every push to main re-deploys automatically via GitHub Actions, which
+# runs `docker compose pull && docker compose up -d` over SSH.
+#
+# Image is built by GitHub Actions and published to GHCR (free for this
+# public repo) — the micro never builds anything itself.
+
+services:
+  api:
+    image: ghcr.io/yui096/alzheimer-assistant:latest
+    container_name: alzheimer-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DEBUG: "False"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s

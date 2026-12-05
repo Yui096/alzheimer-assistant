@@ -1,0 +1,14 @@
+# Never ship secrets, local state, or the frontend into the API image.
+.git
+.github
+docs
+.venv
+venv
+__pycache__
+*.pyc
+.env
+.env.*
+!.env.example
+media/
+*.sqlite3
+frontend/
