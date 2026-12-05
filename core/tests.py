@@ -1,14 +1,53 @@
 """Stage 3 API tests: patient creation/linking, known people, memories.
+RAG tests: memory assistant access rules and retrieval.
 
 Run with a throwaway SQLite DB so the Supabase database is untouched:
     DATABASE_URL=sqlite:////tmp/alzheimertest.sqlite3 python manage.py test core
 """
 
+from unittest import mock
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import User, PatientProfile
+from .models import User, PatientProfile, MemoryDocument, KnownPerson
+from .rag import GroqNotConfigured, answer_question, retrieve_memories
+
+
+class _FakeMessage:
+    def __init__(self, content):
+        self.content = content
+
+
+class _FakeChoice:
+    def __init__(self, content):
+        self.message = _FakeMessage(content)
+
+
+class _FakeCompletion:
+    def __init__(self, content):
+        self.choices = [_FakeChoice(content)]
+
+
+class _FakeCompletions:
+    def __init__(self, test_case):
+        self.test_case = test_case
+
+    def create(self, **kwargs):
+        self.test_case.captured_messages = kwargs["messages"]
+        self.test_case.captured_model = kwargs["model"]
+        return _FakeCompletion("Rohan is your son. He visits every Sunday.")
+
+
+class _FakeChat:
+    def __init__(self, test_case):
+        self.completions = _FakeCompletions(test_case)
+
+
+class _FakeGroqClient:
+    def __init__(self, test_case):
+        self.chat = _FakeChat(test_case)
 
 
 def _tiny_gif():
@@ -154,3 +193,107 @@ class Stage3FlowTests(APITestCase):
             "relationship": "Friend",
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class RagTests(APITestCase):
+    """Memory assistant: retrieval, grounding, and access rules."""
+
+    def setUp(self):
+        self.caretaker = User.objects.create_user(
+            username="caretaker1", email="c1@example.com",
+            password="password123", role=User.Role.CARETAKER,
+        )
+        self.patient_user = User.objects.create_user(
+            username="patient1", email="p1@example.com",
+            password="password123", role=User.Role.PATIENT,
+        )
+        self.profile = PatientProfile.objects.create(user=self.patient_user)
+        self.profile.caretakers.create(caretaker=self.caretaker)
+        MemoryDocument.objects.create(
+            patient=self.profile, created_by=self.caretaker,
+            title="Son Rohan", content="Rohan is my son. He visits every Sunday.",
+        )
+        MemoryDocument.objects.create(
+            patient=self.profile, created_by=self.caretaker,
+            title="Garden", content="I love growing tomatoes in my garden.",
+        )
+        KnownPerson.objects.create(
+            patient=self.profile, name="Rohan Sharma", relationship="Son",
+        )
+
+    def test_retrieval_ranks_matching_memory_first(self):
+        ranked = retrieve_memories(self.profile, "Who is my son Rohan?")
+        self.assertEqual(len(ranked), 1)
+        self.assertEqual(ranked[0][0].title, "Son Rohan")
+
+    def test_answer_uses_retrieved_memories_and_lists_sources(self):
+        result = answer_question(
+            self.profile, "Who is my son?",
+            client=_FakeGroqClient(self),
+        )
+        self.assertEqual(
+            result["answer"], "Rohan is your son. He visits every Sunday."
+        )
+        self.assertEqual(result["sources"], ["Son Rohan"])
+        # The memories were actually sent to the model as context.
+        user_text = self.captured_messages[1]["content"]
+        self.assertIn("Rohan is my son", user_text)
+        self.assertIn("Rohan Sharma (Son)", user_text)
+        self.assertEqual(self.captured_model, "llama-3.3-70b-versatile")
+
+    def test_no_memories_returns_i_dont_know_without_calling_groq(self):
+        MemoryDocument.objects.all().delete()
+        KnownPerson.objects.all().delete()
+        result = answer_question(
+            self.profile, "Who is my son?",
+            client=_FakeGroqClient(self),
+        )
+        self.assertIn("don't know", result["answer"])
+        self.assertEqual(result["sources"], [])
+
+    def _ask(self, user, patient_id, question="Who is my son?"):
+        self.client.force_authenticate(user=user)
+        return self.client.post("/api/ask/", {
+            "patient_id": patient_id, "question": question,
+        }, format="json")
+
+    def test_linked_caretaker_can_ask(self):
+        with mock.patch("core.views.answer_question") as fake:
+            fake.return_value = {"answer": "Rohan is your son.", "sources": ["Son Rohan"]}
+            response = self._ask(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["answer"], "Rohan is your son.")
+
+    def test_patient_can_ask_about_themself(self):
+        with mock.patch("core.views.answer_question") as fake:
+            fake.return_value = {"answer": "Rohan is your son.", "sources": []}
+            response = self._ask(self.patient_user, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_unlinked_caretaker_is_forbidden(self):
+        other = User.objects.create_user(
+            username="caretaker2", email="c2@example.com",
+            password="password123", role=User.Role.CARETAKER,
+        )
+        response = self._ask(other, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_patient_cannot_ask_about_another_patient(self):
+        other_patient = User.objects.create_user(
+            username="patient2", email="p2@example.com",
+            password="password123", role=User.Role.PATIENT,
+        )
+        response = self._ask(other_patient, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_missing_question_is_bad_request(self):
+        response = self._ask(self.caretaker, self.profile.pk, question="  ")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_missing_groq_key_returns_503(self):
+        with mock.patch(
+            "core.rag.get_groq_client",
+            side_effect=GroqNotConfigured("GROQ_API_KEY is not set."),
+        ):
+            response = self._ask(self.caretaker, self.profile.pk)
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)

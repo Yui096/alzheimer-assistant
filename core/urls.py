@@ -14,6 +14,7 @@ from .views import (
     KnownPersonDetailView,
     MemoryListCreateView,
     MemoryDetailView,
+    AskQuestionView,
 )
 
 urlpatterns = [
@@ -49,4 +50,7 @@ urlpatterns = [
     # Memory documents (caretaker only, scoped to own patients)
     path('memories/', MemoryListCreateView.as_view()),
     path('memories/<int:pk>/', MemoryDetailView.as_view()),
+
+    # Memory assistant (RAG) — caretaker or the patient themself
+    path('ask/', AskQuestionView.as_view()),
 ]

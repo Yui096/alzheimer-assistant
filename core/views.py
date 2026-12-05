@@ -1,10 +1,11 @@
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from .models import PatientProfile, CaretakerPatientLink, KnownPerson, MemoryDocument
 from .permissions import IsCaretaker
+from .rag import GroqNotConfigured, answer_question
 from .serializers import (
     CaretakerRegistrationSerializer,
     PatientProfileSerializer,
@@ -143,3 +144,65 @@ class MemoryDetailView(_MyPatientsObjectMixin, generics.RetrieveUpdateDestroyAPI
     permission_classes = [IsCaretaker]
     serializer_class = MemoryDocumentSerializer
     queryset = MemoryDocument.objects.all()
+
+
+class AskQuestionView(APIView):
+    """
+    POST /api/ask/ {"patient_id": <profile id>, "question": "..."}
+    Answers from the patient's own memories via Groq (RAG).
+
+    Allowed: the patient's linked caretaker, or the patient themself.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        patient_id = request.data.get("patient_id")
+        question = (request.data.get("question") or "").strip()
+
+        if not patient_id or not question:
+            return Response(
+                {"detail": "patient_id and question are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            profile = PatientProfile.objects.get(pk=patient_id)
+        except PatientProfile.DoesNotExist:
+            return Response(
+                {"detail": "Patient not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        user = request.user
+        is_own_profile = (
+            user.role == "PATIENT"
+            and getattr(user, "patient_profile", None) is not None
+            and user.patient_profile.pk == profile.pk
+        )
+        is_linked_caretaker = (
+            user.role == "CARETAKER"
+            and CaretakerPatientLink.objects.filter(
+                caretaker=user, patient=profile
+            ).exists()
+        )
+        if not (is_own_profile or is_linked_caretaker):
+            return Response(
+                {"detail": "You do not have access to this patient."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            result = answer_question(profile, question)
+        except GroqNotConfigured as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception:
+            return Response(
+                {"detail": "The memory assistant is unavailable right now. Please try again."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(result)
