@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { knownPeople, memories, patients as patientsApi } from '../api';
 import { useAuth } from '../auth';
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [list, setList] = useState([]);
   const [stats, setStats] = useState({ people: 0, memories: 0 });
   const [loading, setLoading] = useState(true);
@@ -34,6 +35,11 @@ export default function Dashboard() {
   }
 
   useEffect(load, []);
+
+  // /dashboard?new=1 (from the sidebar's "Add patient") opens the form.
+  useEffect(() => {
+    if (searchParams.get('new') === '1') setShowForm(true);
+  }, [searchParams]);
 
   function update(field) {
     return (e) => setForm({ ...form, [field]: e.target.value });
@@ -77,21 +83,21 @@ export default function Dashboard() {
       {error && <div className="error">{error}</div>}
 
       <div className="stats">
-        <div className="stat">
+        <div className="stat sky">
           <span className="stat-icon indigo">👥</span>
           <div>
             <div className="stat-num">{list.length}</div>
             <div className="stat-label">Patients</div>
           </div>
         </div>
-        <div className="stat">
+        <div className="stat pink">
           <span className="stat-icon green">🖼️</span>
           <div>
             <div className="stat-num">{stats.people}</div>
             <div className="stat-label">Known people</div>
           </div>
         </div>
-        <div className="stat">
+        <div className="stat yellow">
           <span className="stat-icon amber">💭</span>
           <div>
             <div className="stat-num">{stats.memories}</div>

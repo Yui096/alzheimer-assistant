@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -10,6 +10,7 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
+import { patients as patientsApi } from './api';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -17,6 +18,8 @@ import PatientDetail from './pages/PatientDetail';
 import PatientHome from './pages/PatientHome';
 import AskQuestion from './pages/AskQuestion';
 import WhoIsThis from './pages/WhoIsThis';
+import MemoriesPage from './pages/MemoriesPage';
+import PeoplePage from './pages/PeoplePage';
 
 /* Simple top bar for patient and auth pages — kept deliberately plain. */
 function SimpleHeader() {
@@ -49,11 +52,22 @@ function SimpleHeader() {
   );
 }
 
-/* Sidebar for caretaker pages: dashboard + patient management. */
+/* Sidebar for caretaker pages: dashboard, memories, people, patients. */
 function Sidebar({ open, onClose }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [patientList, setPatientList] = useState([]);
   const initial = (user?.username || '?').charAt(0).toUpperCase();
+
+  useEffect(() => {
+    if (user?.role === 'CARETAKER') {
+      patientsApi
+        .list()
+        .then(setPatientList)
+        .catch(() => setPatientList([]));
+    }
+  }, [user]);
+
   return (
     <>
       <div className={`scrim${open ? ' show' : ''}`} onClick={onClose} />
@@ -63,10 +77,35 @@ function Sidebar({ open, onClose }) {
           <span>Smart Alzheimer's Care</span>
         </Link>
         <nav className="sidebar-nav">
-          <div className="nav-label">Care</div>
+          <div className="nav-label">Menu</div>
           <NavLink to="/dashboard" end className="nav-item" onClick={onClose}>
             <span className="nav-icon">🏠</span> Dashboard
           </NavLink>
+          <NavLink to="/memories" className="nav-item" onClick={onClose}>
+            <span className="nav-icon">💭</span> Memories
+          </NavLink>
+          <NavLink to="/people" className="nav-item" onClick={onClose}>
+            <span className="nav-icon">👥</span> Known people
+          </NavLink>
+          <div className="nav-label">Patients</div>
+          <div className="nav-sub">
+            {patientList.map((p) => {
+              const name = `${p.user.first_name || p.user.username} ${p.user.last_name || ''}`.trim();
+              return (
+                <NavLink
+                  key={p.id}
+                  to={`/patients/${p.id}`}
+                  className="nav-item"
+                  onClick={onClose}
+                >
+                  <span className="nav-icon">👤</span> {name}
+                </NavLink>
+              );
+            })}
+            <Link to="/dashboard?new=1" className="nav-item" onClick={onClose}>
+              <span className="nav-icon">＋</span> Add patient
+            </Link>
+          </div>
         </nav>
         <div className="sidebar-foot">
           {user && (
@@ -94,12 +133,6 @@ function Sidebar({ open, onClose }) {
   );
 }
 
-function pageTitle(pathname) {
-  if (pathname === '/dashboard') return 'Dashboard';
-  if (pathname.startsWith('/patients/')) return 'Patient profile';
-  return 'Smart Alzheimer\'s Care';
-}
-
 /* Chooses the shell: sidebar for caretaker pages, plain header otherwise. */
 function Layout({ children }) {
   const { user } = useAuth();
@@ -108,6 +141,8 @@ function Layout({ children }) {
   const isCaretakerArea =
     user?.role === 'CARETAKER' &&
     (location.pathname === '/dashboard' ||
+      location.pathname === '/memories' ||
+      location.pathname === '/people' ||
       location.pathname.startsWith('/patients/'));
 
   if (!isCaretakerArea) {
@@ -133,9 +168,8 @@ function Layout({ children }) {
             onClick={() => setSidebarOpen(true)}
             aria-label="Open menu"
           >
-            ☰
+            ☰ Menu
           </button>
-          <span className="page-title">{pageTitle(location.pathname)}</span>
         </div>
         <main className="content">{children}</main>
         <footer className="footer">
@@ -185,6 +219,22 @@ export default function App() {
               element={
                 <RequireAuth>
                   <PatientDetail />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/memories"
+              element={
+                <RequireAuth>
+                  <MemoriesPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/people"
+              element={
+                <RequireAuth>
+                  <PeoplePage />
                 </RequireAuth>
               }
             />
